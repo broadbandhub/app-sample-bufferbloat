@@ -1,130 +1,164 @@
-# app-template
+# app-sample-bufferbloat
 
-A starting point for an app that runs on a broadband gateway.
+A sample app from [broadbandhub](https://github.com/broadbandhub): it
+measures latency while the line is loaded.
 
-It holds everything around the app and almost no app: a static build
-for three architectures, an image that contains only the binary, a size
-budget that CI enforces, signed releases, a manifest, and a procedure
-for proving an install on real gateway firmware. The code is a
-heartbeat of about a hundred lines, there so that all of that can be
-seen working before the first line of a real app is written.
+A test times round trips to a server three times: with the line idle,
+while several streams download from the server, and while they upload
+to it. The difference between idle and loaded is the latency the line
+adds when it is busy. That is what a subscriber notices as a call
+breaking up while someone else in the home uploads, and a speed test
+does not show it.
 
-[app-sample-probe](https://github.com/broadbandhub/app-sample-probe) is an app built from
-this template.
+It is built from the
+[broadbandhub app template](https://github.com/broadbandhub/app-template).
 
-## The space an app gets
+## A test loads the line. Read this first.
 
-A gateway is a networking appliance with a little room left over. Plan
-for an app container of about 16 MB of memory and a few megabytes of
-disk for everything in it; some gateways give no more. The gateway's
-total memory is not the number that matters.
+Unlike a probe, this app moves real traffic and fills the line for
+seconds at a time. So:
 
-The heartbeat, measured, is the floor an app starts from:
+- **There is no default server.** It tests against the URLs it is
+  given, and without one it exits. Point it at a server the ISP runs.
+- **It tests rarely:** once a day by default, and never more often than
+  every five minutes.
+- **Gateways do not test together.** Each waits a random time before
+  its first test and moves every later one by up to a tenth of the
+  interval.
+- **Each load has a byte cap,** 250 MB by default. A load that reaches
+  it stops, and the report says `capped`.
 
-| | |
-|---|---|
-| Binary, armv7 | 364 KB |
-| Binary, aarch64 | 351 KB |
-| Binary, x86_64 and the image | 380 KB |
-| Resident memory, running on prplOS 5.2.1 | 344 KB |
-| Processes and threads | 1 |
-| Writes to storage | none |
+A fleet of these still adds up. A hundred thousand gateways at the
+defaults is, at the cap, 50 TB a day through the test servers.
 
-Three choices keep an app near it:
+## Settings
 
-- **One static binary in an empty image.** No shell, no libc, no base
-  layer. What the image holds is what the gateway stores and loads.
-- **No TLS library.** One is about a megabyte. The heartbeat reports
-  over plain HTTP; add TLS when the app needs it and state what it
-  cost.
-- **Bounded everything.** A fixed number of sockets and buffers, totals
-  and not samples, nothing kept that grows.
-
-## Run it
-
-```bash
-cargo run -- --once
-APP_INTERVAL_SECONDS=5 APP_COLLECTOR_URL=http://collector.example/reports cargo run
-```
-
-Settings are environment variables, because that is the one channel
-every software module runtime gives an app at install.
+Environment variables, set at install.
 
 | Variable | Sets | Default |
 |---|---|---|
-| `APP_INTERVAL_SECONDS` | Time between heartbeats | 60 |
-| `APP_COLLECTOR_URL` | `http://` URL each heartbeat is posted to | none |
+| `BUFFERBLOAT_DOWNLOAD_URL` | `http://` URL of a large or endless download. Required. Round trips are timed to its host and port | none |
+| `BUFFERBLOAT_UPLOAD_URL` | `http://` URL that accepts a chunked POST and discards it. Unset, there is no upload phase | none |
+| `BUFFERBLOAT_DURATION_SECONDS` | Length of each load, 2 to 30 | 10 |
+| `BUFFERBLOAT_STREAMS` | Parallel streams, 1 to 8 | 4 |
+| `BUFFERBLOAT_INTERVAL_SECONDS` | Time between tests, 300 or more | 86400 |
+| `BUFFERBLOAT_START_JITTER_SECONDS` | The first test waits a random time up to this, 0 to 3600 | 300 |
+| `BUFFERBLOAT_MAX_MEGABYTES` | Byte cap for each load | 250 |
+| `BUFFERBLOAT_RESOLVER` | Resolver address | first `nameserver` in `/etc/resolv.conf`, or else the default gateway |
+| `BUFFERBLOAT_COLLECTOR_URL` | `http://` URL each test's report is posted to. A `user:password@` in it is sent as HTTP Basic, as it is in the test URLs | none |
 
-Each heartbeat is one line on stdout and, with a collector, one POST:
+## The test server
+
+Any HTTP server that can do two things: send a body that lasts the
+test, and accept a POST with `Transfer-Encoding: chunked` and throw it
+away. A download that ends early is fetched again. It should sit where
+the ISP wants the line measured to, usually just past the access
+network, with more capacity than the fastest line.
+
+## Output
+
+One line a test, on stdout and to the collector. This one is from a
+link shaped to 8 Mbit/s down and 2 Mbit/s up with a 300 ms queue in each
+direction:
 
 ```json
-{"app":"app","version":"0.0.0","time":1796938963,"count":1}
+{"app":"bufferbloat","version":"0.1.0","time":1796954063,"server":"192.0.2.10","streams":4,"latency_method":"tcp-connect","idle":{"sent":30,"received":30,"min_us":58,"median_us":83,"p95_us":132,"max_us":148},"download":{"bytes":11477408,"seconds":12.2,"capped":false,"bits_per_second":7530180,"latency":{"sent":56,"received":56,"min_us":72,"median_us":185544,"p95_us":274103,"max_us":283177},"error":null},"upload":{"bytes":2977873,"seconds":12.7,"capped":false,"bits_per_second":1870036,"latency":{"sent":53,"received":53,"min_us":76,"median_us":243314,"p95_us":299591,"max_us":309944},"error":null},"added_latency_us":{"download":185461,"upload":243231}}
 ```
 
-On a gateway stdout usually goes nowhere, so the POST is the only sign
-of life anyone outside can see. An app needs one.
+- `added_latency_us` is the loaded median round trip less the idle
+  one: here 185 ms down and 243 ms up, on a link whose idle round trip
+  is under a millisecond.
+- Round trips are in microseconds. A phase with no answer reports
+  `null`, never zero, and so does `added_latency_us` when either side
+  of it is missing or the load moved nothing.
+- A round trip is a TCP connect to the test server, five a second. It
+  needs no privilege, and it queues behind the load like any packet.
+- `bits_per_second` is what the load reached. For an upload, bytes the
+  far end had not acknowledged when the load stopped are left out.
 
-## Start an app from it
+## Reading the numbers
 
-Use this repository as a template, then:
+- **It measures from where the container sits.** On most gateways that
+  is behind the gateway's own NAT, on a bridge, so the gateway's
+  forwarding is part of the path.
+- **The gateway's CPU can be the limit.** On a fast line a small
+  gateway may not source or sink the line's full rate from a container.
+  Then the line is not saturated, and little added latency means only
+  that the test did not load it. Compare `bits_per_second` with the
+  line's rate before trusting a good result.
+- **Hardware acceleration is not disabled** and nothing here tries to.
 
-1. Rename `app`: the package in `Cargo.toml`, the binary in
-   `Dockerfile` and `.github/workflows/release-please.yml`, and the
-   name in `app.yaml`.
-2. Replace `src/main.rs` with the app. `src/report.rs`, the HTTP POST,
-   is worth keeping. Keep the settings in the environment, and report
-   what the container could not do instead of failing quietly.
-3. Set the app's size budget in `app.yaml` and
-   `.github/workflows/ci.yml`. Raise it deliberately, with the reason.
-4. Run the procedure in [docs/testing.md](docs/testing.md) and keep
-   what it showed.
+## Install
 
-Name the repository for what it is. In the broadbandhub organisation a
-sample app is `app-sample-<name>` and a maintained app is
-`app-<name>`; `app-template` is this repository and no app takes that
-name. The image is published under the repository's name, so the two
-never differ. Repositories elsewhere are named as their owners like.
+On prplOS:
 
-`app.yaml` says what the app is, what it ships and what it needs from a
-gateway. Each requirement is marked required or optional, with what the
-app does without it.
+```
+Device.SoftwareModules.InstallDU(
+  URL="docker://ghcr.io/broadbandhub/app-sample-bufferbloat:<version>",
+  UUID="<a version 5 UUID>",
+  ExecutionEnvRef="generic",
+  NetworkConfig={AccessInterfaces=[{Reference="Lan"},{Reference="Wan"}]},
+  EnvVariable=[{Key="BUFFERBLOAT_DOWNLOAD_URL",Value="http://<server>/down"},
+               {Key="BUFFERBLOAT_UPLOAD_URL",Value="http://<server>/up"},
+               {Key="BUFFERBLOAT_COLLECTOR_URL",Value="http://<collector>/reports"}])
+```
 
-[docs/gateways.md](docs/gateways.md) is what a gateway gives an app and
-what it withholds without saying so. Read it before the first install:
-on each firmware it describes, a mistake can end with the app reported
-as running and doing nothing.
+What other firmware needs is in the template's
+[gateway notes](https://github.com/broadbandhub/app-template/blob/main/docs/gateways.md).
+
+## Footprint
+
+| | |
+|---|---|
+| Binary, armv7 | 442 KB |
+| Binary, aarch64 | 426 KB |
+| Binary, x86_64 and the image | 459 KB |
+| Resident memory at its peak, running on prplOS 5.2.1 | 436 KB |
+| Threads during a load | one per stream, one sampling, one waiting |
+| Writes to storage | none |
+
+Each stream reads or writes through one 16 KB buffer, and nothing
+received is kept. CI fails a binary over 1 MB.
+
+## Where it has run
+
+- **A shaped link between two containers,** which is where the output
+  above comes from. With no shaping the added latency was 10
+  microseconds; with a 300 ms queue it was 141 to 243 ms, and the rates
+  reported were 7.5 of 8 Mbit/s down and 1.7 to 1.9 of 2 Mbit/s up.
+  This shows the measurement is right, not that a gateway runs it.
+- **prplOS 5.2.1, emulated,** in the
+  [cpe-labs](https://github.com/ispx-limited/cpe-labs) harness: it
+  installed, downloaded, uploaded and posted its report. The emulated
+  link has no queue, so both loads hit the byte cap in under a second
+  and the figures mean nothing. `compatibility.yaml` has the record.
+
+It has not been run on a real line or on hardware.
+
+## Build
+
+```bash
+BUFFERBLOAT_DOWNLOAD_URL=http://192.0.2.10/down cargo run -- --once   # one test now, then exit
+docker build --target binaries -o out .                               # static binaries per architecture
+```
 
 ## Releases
 
-Merging the Release PR tags the version and publishes, from the release
-workflow: static binaries for armv7, aarch64 and x86_64 with
-`SHA256SUMS` and a build provenance attestation each, and an image for
-the same three architectures at `ghcr.io/<owner>/<repo>:<version>`,
-signed with cosign's keyless signing. `image.txt` on the release gives
-the image by digest.
-
-Two settings belong to the repository's owner:
-
-- The Release PR is opened by the workflow. Allow it under Settings,
-  Actions, General, "Allow GitHub Actions to create and approve pull
-  requests", for the organisation and the repository. Without it the
-  release workflow fails on its first run.
-- A new package on `ghcr.io` starts private. Make it public in the
-  package's settings after the first release.
-
-No gateway we know of checks a signature at install. The signatures are
-for whoever serves the package to the gateway to check first.
-
-This repository publishes no releases of its own; its release workflow
-is switched off here and runs in the repositories made from it.
+Each release publishes static binaries for armv7, aarch64 and x86_64
+with `SHA256SUMS` and a build provenance attestation each, and an image
+for the same architectures at
+`ghcr.io/broadbandhub/app-sample-bufferbloat:<version>`, signed with
+cosign's keyless signing. `image.txt` on the release gives the image by
+digest.
 
 ## Limitations
 
-- `http://` collectors only, and no credentials.
-- Settings are read at start. Changing one is a reinstall or a restart.
-- The heartbeat has run on prplOS 5.2.1 (x86-64, emulated). The gateway
-  notes also cover OpenWrt and RDK-B, from runs of
-  [app-sample-probe](https://github.com/broadbandhub/app-sample-probe). Nothing here says
-  anything runs on other firmware, or on hardware.
-- No package for RDK-B is built: it takes an OCI bundle tar, not an
-  image.
+- `http://` only: no TLS library is linked, so credentials in a URL
+  cross the network in the clear.
+- A test server given by name is looked up over IPv4.
+- It runs on a schedule and cannot be started on demand: there is no
+  USP command. Settings are read at start.
+- No ICMP. Round trips are TCP connects, which include the server's
+  accept.
+- It does not know the line's rate, so it cannot say whether it
+  saturated the line.
