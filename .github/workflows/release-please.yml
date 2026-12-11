@@ -71,15 +71,15 @@ jobs:
       - name: Static binaries for every architecture
         run: |
           docker buildx build --target binaries -o out .
-          cd out && sha256sum app-* > SHA256SUMS && cat SHA256SUMS
+          cd out && sha256sum bufferbloat-* > SHA256SUMS && cat SHA256SUMS
       - name: Attest the binaries
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: out/app-*
+          subject-path: out/bufferbloat-*
       - name: Attach the binaries to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" out/app-* out/SHA256SUMS --clobber
+        run: gh release upload "$TAG" out/bufferbloat-* out/SHA256SUMS --clobber
 
       - uses: docker/login-action@v3
         with:
@@ -97,7 +97,7 @@ jobs:
           sbom: true
           tags: ${{ env.IMAGE }}:${{ env.VERSION }}
           labels: |
-            org.opencontainers.image.title=app
+            org.opencontainers.image.title=bufferbloat
             org.opencontainers.image.version=${{ env.VERSION }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}

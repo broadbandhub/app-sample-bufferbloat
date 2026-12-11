@@ -3,13 +3,16 @@
 apiVersion: broadbandhub.io/v1alpha1
 kind: Application
 metadata:
-  name: app
-  displayName: App
+  name: bufferbloat
+  displayName: Bufferbloat
   license: Apache-2.0
-  description: A heartbeat. Replace with one sentence saying what the app does.
+  description: A sample that measures latency while the line is loaded, against a test server the ISP runs.
 spec:
   capability:
-    category: example
+    category: diagnostics
+    # Where the measurement is taken from depends on the network the
+    # runtime gives the container.
+    observationPoint: reported
     settings: environment
     output: [stdout-json, http-post]
   implementations:
@@ -23,12 +26,17 @@ spec:
     memoryBytesMax: 4194304
     processes: 1
     persistentWrites: none
+    # A test moves this much in each direction at most, by default.
+    trafficBytesPerTestMax: 250000000
   requires:
     # required: the app does nothing useful without it.
     # optional: one feature is unavailable without it, named in "without".
     - feature: network
-      level: optional
-      without: Nothing is delivered to a collector.
+      level: required
     - feature: wan-egress-http
+      level: required
+    - feature: test-server
+      level: required
+    - feature: resolver
       level: optional
-      without: Nothing is delivered to a collector.
+      without: The test server has to be given by address.

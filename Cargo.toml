@@ -1,10 +1,13 @@
 [package]
-name = "app"
+name = "bufferbloat"
 version = "0.0.0"
 edition = "2021"
 license = "Apache-2.0"
-description = "A starting point for an app that runs on a broadband gateway"
+description = "A sample app for broadband gateways: latency under load against a test server"
 publish = false
+
+[dependencies]
+libc = "0.2"
 
 # Size first. A gateway's app container can be as small as a few megabytes
 # of disk and memory for everything in it.

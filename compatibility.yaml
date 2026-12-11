@@ -1,0 +1,38 @@
+# Where bufferbloat has been run, one record per firmware build.
+# The broadbandhub catalogue reads this file from the default branch.
+apiVersion: broadbandhub.io/v1alpha1
+kind: CompatibilityRecords
+records:
+  - appVersion: 0.1.0
+    date: 2026-12-11
+    firmware:
+      name: prplOS
+      version: 5.2.1
+      build: r0+32319-24d86c7a82
+      architecture: x86-64
+      target: emulated
+    executionEnvironment: generic (lxc:5.0.3)
+    evidence:
+      tier: reproduced
+      harness: https://github.com/ispx-limited/cpe-labs
+      procedure: https://github.com/broadbandhub/app-template/blob/main/docs/testing.md
+    result: pass
+    measured:
+      # Resident memory at its peak during a test, to the nearest kilobyte.
+      memoryBytes: 436000
+    checks:
+      - name: install
+        result: pass
+        note: Installed by InstallDU(), with settings as EnvVariable and NetworkConfig Lan and Wan.
+      - name: wan-egress-http
+        result: pass
+        note: Downloaded from and uploaded to a server outside the gateway, and posted its report there.
+      - name: byte-cap
+        result: pass
+        note: The emulated link is faster than any line, so both loads ended at the 250 MB cap within a second and the report said capped.
+      - name: latency-under-load
+        result: unavailable
+        note: A virtual link has no queue to fill. The figures from this run say nothing about a line.
+      - name: uninstall
+        result: pass
+        note: The process stopped.
