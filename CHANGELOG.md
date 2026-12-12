@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/cpecontainers/app-sample-bufferbloat/compare/v0.1.1...v0.2.0) (2026-12-12)
+
+
+### Added
+
+* the image and the manifest are published as cpecontainers ([#6](https://github.com/cpecontainers/app-sample-bufferbloat/issues/6)) ([c96487c](https://github.com/cpecontainers/app-sample-bufferbloat/commit/c96487c8315c5a4b41e0ba09229042975d2b3c5d))
+
 ## [0.1.1](https://github.com/broadbandhub/app-sample-bufferbloat/compare/v0.1.0...v0.1.1) (2026-12-12)
 
 
