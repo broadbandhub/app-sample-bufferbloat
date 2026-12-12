@@ -1,6 +1,6 @@
 # app-sample-bufferbloat
 
-A sample app from [broadbandhub](https://github.com/broadbandhub): it
+A sample app from [cpecontainers](https://github.com/cpecontainers): it
 measures latency while the line is loaded.
 
 A test times round trips to a server three times: with the line idle,
@@ -11,7 +11,7 @@ breaking up while someone else in the home uploads, and a speed test
 does not show it.
 
 It is built from the
-[broadbandhub app template](https://github.com/broadbandhub/app-template).
+[cpecontainers app template](https://github.com/cpecontainers/app-template).
 
 ## A test loads the line. Read this first.
 
@@ -94,7 +94,7 @@ On prplOS:
 
 ```
 Device.SoftwareModules.InstallDU(
-  URL="docker://ghcr.io/broadbandhub/app-sample-bufferbloat:<version>-amd64",
+  URL="docker://ghcr.io/cpecontainers/app-sample-bufferbloat:<version>-amd64",
   UUID="<a version 5 UUID>",
   ExecutionEnvRef="generic",
   NetworkConfig={AccessInterfaces=[{Reference="Lan"},{Reference="Wan"}]},
@@ -109,7 +109,7 @@ pull; `<version>-amd64`, `<version>-arm64` and `<version>-armv7` each
 name one architecture's image by itself.
 
 What other firmware needs is in the template's
-[gateway notes](https://github.com/broadbandhub/app-template/blob/main/docs/gateways.md).
+[gateway notes](https://github.com/cpecontainers/app-template/blob/main/docs/gateways.md).
 
 ## Footprint
 
@@ -152,7 +152,7 @@ docker build --target binaries -o out .                               # static b
 Each release publishes static binaries for armv7, aarch64 and x86_64
 with `SHA256SUMS` and a build provenance attestation each, and an image
 for the same architectures at
-`ghcr.io/broadbandhub/app-sample-bufferbloat:<version>`, signed with
+`ghcr.io/cpecontainers/app-sample-bufferbloat:<version>`, signed with
 cosign's keyless signing. `image.txt` on the release gives the image by
 digest.
 
@@ -163,6 +163,9 @@ the release lists them by digest, and each is signed.
 
 ## Limitations
 
+- Releases before 0.2.0 were signed when the organisation was named
+  broadbandhub. To verify one, give
+  `https://github.com/broadbandhub/app-sample-bufferbloat/` as the certificate identity.
 - `http://` only: no TLS library is linked, so credentials in a URL
   cross the network in the clear.
 - A test server given by name is looked up over IPv4.

@@ -1,6 +1,6 @@
 # Where bufferbloat has been run, one record per firmware build.
-# The broadbandhub catalogue reads this file from the default branch.
-apiVersion: broadbandhub.io/v1alpha1
+# The cpecontainers catalogue reads this file from the default branch.
+apiVersion: cpecontainers.io/v1alpha1
 kind: CompatibilityRecords
 records:
   - appVersion: 0.1.0
@@ -15,7 +15,7 @@ records:
     evidence:
       tier: reproduced
       harness: https://github.com/ispx-limited/cpe-labs
-      procedure: https://github.com/broadbandhub/app-template/blob/main/docs/testing.md
+      procedure: https://github.com/cpecontainers/app-template/blob/main/docs/testing.md
     result: pass
     measured:
       # Resident memory at its peak during a test, to the nearest kilobyte.
