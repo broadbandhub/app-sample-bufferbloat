@@ -107,6 +107,27 @@ jobs:
         env:
           DIGEST: ${{ steps.image.outputs.digest }}
         run: cosign sign --yes "$IMAGE@$DIGEST"
+      # Some gateways' image pullers cannot read a multi-architecture
+      # index. Each architecture's image is also tagged by itself, as
+      # <version>-amd64, <version>-arm64 and <version>-armv7, and signed.
+      - name: Tag each architecture by itself
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          printf '%s' "$GH_TOKEN" | skopeo login ghcr.io -u "$ACTOR" --password-stdin
+          for platform in amd64: arm64: arm:v7; do
+            arch=${platform%%:*}
+            variant=${platform#*:}
+            tag="$VERSION-$arch$variant"
+            skopeo copy --override-os linux --override-arch "$arch" ${variant:+--override-variant "$variant"} \
+              "docker://$IMAGE:$VERSION" "docker://$IMAGE:$tag"
+            digest=$(skopeo inspect --format '{{.Digest}}' "docker://$IMAGE:$tag")
+            cosign sign --yes "$IMAGE@$digest"
+            printf '%s %s@%s\n' "$tag" "$IMAGE" "$digest" >> images-by-architecture.txt
+          done
+          cat images-by-architecture.txt
+          gh release upload "$TAG" images-by-architecture.txt --clobber
       - name: Record the digest on the release
         env:
           GH_TOKEN: ${{ github.token }}
